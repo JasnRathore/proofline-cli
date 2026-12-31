@@ -79,17 +79,19 @@ The same progress rules apply in every color mode.
 From a reviewed checkout on x64 Windows, use Windows PowerShell 5.1 or PowerShell 7 with Windows tar and an authenticated GitHub CLI (`gh auth status`). The installer checks the archive against `SHA256SUMS` and requires a GitHub attestation from the `prooflinedev/cli` release workflow at the commit named by the version tag. It checks both before extraction.
 
 ```powershell
-.\install.ps1 --add-to-path
+.\install.ps1
 proofline init
 ```
 
-The default destination is `%LOCALAPPDATA%\Programs\proofline\bin`. Set `$env:PROOFLINE_INSTALL_DIR` to choose another directory. Omit `--add-to-path` to use the full path printed by the installer. For coding-agent registration and sign-in, install Git and run `.\install.ps1 --add-to-path --setup` instead. Setup accepts `--org ID` followed by an optional `--organization github/LOGIN` or `--organization gitlab/GROUP_PATH`.
+The installer puts the latest published release in `%LOCALAPPDATA%\Programs\proofline\bin` and adds that directory to your current shell and user PATH. Set `$env:PROOFLINE_INSTALL_DIR` to choose another directory. Use `.\install.ps1 --no-path` to skip both PATH changes.
 
-The installer defaults to the checkout's version. To select a published release, set `$env:PROOFLINE_VERSION` to its version, for example `'0.42.13'`. Close running Proofline processes and rerun the installer to replace an existing copy.
+To pin a published release, set `$env:PROOFLINE_VERSION` to its version, for example `'0.42.13'`. Close running Proofline processes and rerun the installer to replace an existing copy.
+
+For coding-agent registration and sign-in, install Git and run `.\install.ps1 --setup`. Setup accepts `--org ID` followed by an optional `--organization github/LOGIN` or `--organization gitlab/GROUP_PATH`.
 
 #### Testing from a fork
 
-The Windows job in **Checks** runs `.\scripts\test-install.ps1` in both shells against the archive built from the checkout. It simulates downloads and GitHub responses, uses a temporary directory, and needs no release secrets. To test real verification, run **Windows upstream install check** from Actions with a published version, or run `.\scripts\test-install.ps1 -LiveVersion 0.42.13` locally. This compares the installed executable with the matching GitHub release asset. Only the live check needs upstream access.
+The Windows job in **Checks** runs `.\scripts\test-install.ps1` in both shells against the archive built from the checkout. It simulates downloads and GitHub responses and needs no release secrets. To test real verification, run **Windows upstream install check** from Actions or run `.\scripts\test-install.ps1 -LiveVersion latest` locally. This compares the installed executable with the matching GitHub release asset. Both tests use a temporary install directory and a disposable registry key for PATH.
 
 #### Manual installation
 

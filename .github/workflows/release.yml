@@ -86,7 +86,6 @@ jobs:
           if [[ "$TARGET" == x86_64-unknown-linux-musl && -f install.sh ]]; then
             sh -n install.sh
             grep -Fxq "PROOFLINE_INSTALLER_VERSION=$VERSION" install.sh
-            grep -Fxq "    \$version = '$VERSION'" install.ps1
             if grep -q '^PROOFLINE_SETUP_MIN_VERSION=' install.sh; then
               minimum=$(sed -n 's/^PROOFLINE_SETUP_MIN_VERSION=//p' install.sh)
               [[ "$minimum" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]

@@ -5,8 +5,8 @@ on:
   workflow_dispatch:
     inputs:
       version:
-        description: Published prooflinedev/cli version (x.y.z)
-        required: true
+        description: Published prooflinedev/cli version (latest or x.y.z)
+        default: latest
         type: string
 permissions:
   contents: read
@@ -16,7 +16,7 @@ jobs:
     timeout-minutes: 10
     env:
       GH_TOKEN: ${{ github.token }}
-      LIVE_VERSION: ${{ inputs.version || '0.42.13' }}
+      LIVE_VERSION: ${{ inputs.version || 'latest' }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:

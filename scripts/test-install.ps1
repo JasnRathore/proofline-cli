@@ -5,7 +5,12 @@ param(
 )
 $ErrorActionPreference = 'Stop'
 $root = Join-Path $env:TEMP ("Proofline test '" + [guid]::NewGuid())
-$installer = Join-Path $PSScriptRoot '..\install.ps1'
+$source = Get-Content -Raw -LiteralPath (Join-Path $PSScriptRoot '..\install.ps1')
+# Exercise the same registry operations under a disposable key instead of editing the user's PATH.
+$testKey = "Software\ProoflineInstallerTest-$([guid]::NewGuid())"
+$installer = $source.Replace("CreateSubKey('Environment')", "CreateSubKey('$testKey')")
+if ($installer -ceq $source) { throw 'Could not isolate the user PATH' }
+$originalPath = $env:Path
 $originalDir = $env:PROOFLINE_INSTALL_DIR
 $originalVersion = $env:PROOFLINE_VERSION
 $originalCheck = $env:PROOFLINE_NO_UPDATE_CHECK
@@ -13,7 +18,7 @@ $name = 'proofline-x86_64-pc-windows-msvc.tar.gz'
 $target = Join-Path $root 'bin\proofline.exe'
 
 function Check-Install {
-    & $installer
+    $installer | Invoke-Expression
     if ($LASTEXITCODE -ne 0) { throw 'Installer failed' }
     $actual = & $target --version
     if ($LASTEXITCODE -ne 0 -or $actual -cne "proofline $version") { throw "Unexpected version: $actual" }
@@ -22,7 +27,7 @@ function Check-Install {
 
 function Check-Rejection($message) {
     try {
-        & $installer
+        $installer | Invoke-Expression
         throw 'Unexpected installation success'
     } catch {
         if ($_.Exception.Message -notlike "*$message*") { throw }
@@ -36,12 +41,19 @@ function Check-Rejection($message) {
 try {
     $env:PROOFLINE_INSTALL_DIR = Join-Path $root 'bin'
     $env:PROOFLINE_NO_UPDATE_CHECK = '1'
+    $env:PROOFLINE_VERSION = $null
+    $key = [Microsoft.Win32.Registry]::CurrentUser.CreateSubKey($testKey)
+    $key.SetValue('Path', '%LOCALAPPDATA%\other', 'ExpandString')
     $expectedDir = New-Item -ItemType Directory -Path (Join-Path $root 'expected') -Force
     if ($LiveVersion) {
-        if ($LiveVersion -notmatch '^[0-9]+\.[0-9]+\.[0-9]+\z') { throw 'Invalid live version' }
-        $version = $LiveVersion
-        $env:PROOFLINE_VERSION = "v$version"
-        & $installer
+        if ($LiveVersion -eq 'latest') {
+            $version = (Invoke-RestMethod -Uri 'https://proofline.sh/cli/latest').Trim()
+        } else {
+            $version = $LiveVersion
+            $env:PROOFLINE_VERSION = "v$version"
+        }
+        if ($version -notmatch '^[0-9]+\.[0-9]+\.[0-9]+\z') { throw 'Invalid live version' }
+        $installer | Invoke-Expression
         if ($LASTEXITCODE -ne 0) { throw 'Live installation failed' }
         # Independently check the installed bytes against the GitHub release asset.
         gh.exe release download "v$version" --repo prooflinedev/cli --pattern $name --dir $root
@@ -51,7 +63,7 @@ try {
         $package = Get-Content -LiteralPath (Join-Path $PSScriptRoot '..\Cargo.toml') |
             Where-Object { $_ -match '^version = ' } | Select-Object -First 1
         $version = $package.Split('"')[1]
-        $env:PROOFLINE_VERSION = $null
+        $latest = $version
         $fixture = (Resolve-Path -LiteralPath $Archive).Path
         $digest = (Get-FileHash -LiteralPath $Archive).Hash
         $manifest = "$digest  $name"
@@ -61,7 +73,11 @@ try {
 
         # Mock only the two network boundaries. Keep the production trust policy fixed.
         function Invoke-WebRequest([switch]$UseBasicParsing, $Uri, $OutFile) {
-            $base = "https://proofline.sh/cli/download/$version"
+            if ($Uri -eq 'https://proofline.sh/cli/latest') {
+                $calls.Add('latest')
+                return @{ Content = "$latest" + [Environment]::NewLine }
+            }
+            $base = "https://proofline.sh/cli/download/$latest"
             if ($Uri -eq "$base/$name") { Copy-Item -LiteralPath $fixture -Destination $OutFile }
             elseif ($Uri -eq "$base/SHA256SUMS") { Set-Content -LiteralPath $OutFile -Value $manifest -Encoding ascii }
             else { throw "Unexpected URL: $Uri" }
@@ -96,9 +112,23 @@ try {
     }
 
     Check-Install
-    if ("$calls" -ne 'api attestation') { throw 'Missing GitHub verification' }
+    if ("$calls" -ne 'latest api attestation') { throw 'Missing latest lookup or GitHub verification' }
+    $calls.Clear()
+    $env:PROOFLINE_VERSION = "v$version"
     [IO.File]::WriteAllText($target, 'old executable')
     Check-Install
+    if ("$calls" -ne 'api attestation') { throw 'Explicit version should skip latest lookup' }
+    $userPath = $key.GetValue('Path', '', 'DoNotExpandEnvironmentNames')
+    if ($userPath -ne "$env:PROOFLINE_INSTALL_DIR;%LOCALAPPDATA%\other" -or $key.GetValueKind('Path') -ne 'ExpandString') {
+        throw 'Expected one new user PATH entry and the original unexpanded value'
+    }
+    if (@($env:Path.Split(';') -eq $env:PROOFLINE_INSTALL_DIR).Count -ne 1 -or
+        (Get-Command proofline.exe).Source -ne $target) { throw 'Session PATH check failed' }
+    $env:PROOFLINE_VERSION = $null
+    $latest = '../invalid'
+    Check-Rejection 'Expected a release version'
+    $latest = $version
+    $env:PROOFLINE_VERSION = $version
     $calls.Clear()
     $manifest = ('0' * 64) + "  $name"
     Check-Rejection 'does not match'
@@ -125,6 +155,9 @@ try {
     Check-Rejection 'Expected only proofline.exe'
     Write-Host "Offline installer checks passed on $($PSVersionTable.PSVersion)"
 } finally {
+    $env:Path = $originalPath
+    if ($key) { $key.Dispose() }
+    [Microsoft.Win32.Registry]::CurrentUser.DeleteSubKey($testKey, $false)
     $env:PROOFLINE_INSTALL_DIR = $originalDir
     $env:PROOFLINE_VERSION = $originalVersion
     $env:PROOFLINE_NO_UPDATE_CHECK = $originalCheck

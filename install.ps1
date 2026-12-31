@@ -1,24 +1,24 @@
 # Windows PowerShell 5.1 and PowerShell 7. Run from a reviewed checkout:
-#   .\install.ps1 [--add-to-path] [--setup [--org ID [--organization PROVIDER/PATH]]]
+#   .\install.ps1 [--no-path] [--setup [--org ID [--organization PROVIDER/PATH]]]
 & {
     $ErrorActionPreference = 'Stop'
-    $version = '0.43.3'
-    if ($env:PROOFLINE_VERSION) { $version = $env:PROOFLINE_VERSION -replace '^v', '' }
-    if ($version -notmatch '^[0-9]+\.[0-9]+\.[0-9]+\z') { throw 'Expected PROOFLINE_VERSION x.y.z' }
     $architecture = $env:PROCESSOR_ARCHITEW6432
     if (!$architecture) { $architecture = $env:PROCESSOR_ARCHITECTURE }
     if ($env:OS -ne 'Windows_NT' -or $architecture -ne 'AMD64') {
         throw 'The PowerShell installer requires x64 Windows.'
     }
 
-    $addToPath = $args.Count -and $args[0] -eq '--add-to-path'
-    if ($addToPath) { $args = @($args | Select-Object -Skip 1) }
+    $addToPath = $true
+    if ($args.Count -and $args[0] -in '--no-path','--add-to-path') {
+        $addToPath = $args[0] -eq '--add-to-path'
+        $args = @($args | Select-Object -Skip 1)
+    }
     $setup = $args.Count -and $args[0] -eq '--setup'
     $initArgs = @($args | Select-Object -Skip 1)
     if (($args.Count -and !$setup) -or $initArgs.Count -notin 0,2,4 -or
         ($initArgs.Count -and ($initArgs[0] -ne '--org' -or !$initArgs[1])) -or
         ($initArgs.Count -eq 4 -and ($initArgs[2] -ne '--organization' -or !$initArgs[3]))) {
-        throw 'Usage: .\install.ps1 [--add-to-path] [--setup [--org ID [--organization PROVIDER/PATH]]]'
+        throw 'Usage: .\install.ps1 [--no-path] [--setup [--org ID [--organization PROVIDER/PATH]]]'
     }
     if ($setup) { Get-Command git.exe -ErrorAction Stop | Out-Null }
     Get-Command gh.exe, tar.exe -ErrorAction Stop | Out-Null
@@ -26,10 +26,10 @@
     $directory = $env:PROOFLINE_INSTALL_DIR
     if (!$directory) { $directory = Join-Path $env:LOCALAPPDATA 'Programs\proofline\bin' }
     $directory = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($directory)
+    if ($addToPath -and $directory -match '[%;]') { throw 'Cannot add a directory containing % or ; to PATH.' }
     $binary = Join-Path $directory 'proofline.exe'
     $command = "& '" + $binary.Replace("'", "''") + "'"
     $name = 'proofline-x86_64-pc-windows-msvc.tar.gz'
-    $release = "https://proofline.sh/cli/download/$version"
     $repo = 'prooflinedev/cli'
     $work = Join-Path $directory ('.install-' + [guid]::NewGuid())
     $archive = Join-Path $work $name
@@ -41,6 +41,13 @@
         if ($PSVersionTable.PSVersion.Major -eq 5) {
             [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
         }
+        $version = $env:PROOFLINE_VERSION
+        if (!$version) {
+            $version = (Invoke-WebRequest -UseBasicParsing -Uri 'https://proofline.sh/cli/latest').Content.Trim()
+        }
+        $version = $version -replace '^v', ''
+        if ($version -notmatch '^[0-9]+\.[0-9]+\.[0-9]+\z') { throw 'Expected a release version x.y.z' }
+        $release = "https://proofline.sh/cli/download/$version"
         $env:PROOFLINE_NO_UPDATE_CHECK = '1'
         [IO.Directory]::CreateDirectory($work) | Out-Null
         Invoke-WebRequest -UseBasicParsing -Uri "$release/$name" -OutFile $archive
@@ -102,7 +109,6 @@
 
     Write-Host "Installed $reported at $binary"
     if ($addToPath) {
-        if ($directory -match '[%;]') { throw 'Cannot add a directory containing % or ; to PATH.' }
         $key = [Microsoft.Win32.Registry]::CurrentUser.CreateSubKey('Environment')
         try {
             $raw = $key.GetValue('Path', '', 'DoNotExpandEnvironmentNames')
