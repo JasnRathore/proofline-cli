@@ -76,6 +76,23 @@ The same progress rules apply in every color mode.
 
 ### Windows installation
 
+From a reviewed checkout on x64 Windows, use Windows PowerShell 5.1 or PowerShell 7 with Windows tar and an authenticated GitHub CLI (`gh auth status`). The installer checks the archive against `SHA256SUMS` and requires a GitHub attestation from the `prooflinedev/cli` release workflow at the commit named by the version tag. It checks both before extraction.
+
+```powershell
+.\install.ps1 --add-to-path
+proofline init
+```
+
+The default destination is `%LOCALAPPDATA%\Programs\proofline\bin`. Set `$env:PROOFLINE_INSTALL_DIR` to choose another directory. Omit `--add-to-path` to use the full path printed by the installer. For coding-agent registration and sign-in, install Git and run `.\install.ps1 --add-to-path --setup` instead. Setup accepts `--org ID` followed by an optional `--organization github/LOGIN` or `--organization gitlab/GROUP_PATH`.
+
+The installer defaults to the checkout's version. To select a published release, set `$env:PROOFLINE_VERSION` to its version, for example `'0.42.13'`. Close running Proofline processes and rerun the installer to replace an existing copy.
+
+#### Testing from a fork
+
+The Windows job in **Checks** runs `.\scripts\test-install.ps1` in both shells against the archive built from the checkout. It simulates downloads and GitHub responses, uses a temporary directory, and needs no release secrets. To test real verification, run **Windows upstream install check** from Actions with a published version, or run `.\scripts\test-install.ps1 -LiveVersion 0.42.13` locally. This compares the installed executable with the matching GitHub release asset. Only the live check needs upstream access.
+
+#### Manual installation
+
 Official releases include `proofline-x86_64-pc-windows-msvc.tar.gz` with `proofline.exe`. The Unix shell installer does not run on Windows. Before you extract the archive, follow the [Windows instructions](https://proofline.sh/docs/cli/#windows), which own the PowerShell block that verifies it. Choose a release tag; the block downloads that release's archive and `SHA256SUMS`, checks the archive's SHA-256 against `SHA256SUMS`, and runs `gh attestation verify` to confirm that the release workflow built the archive from the commit the tag names. It extracts only when both checks pass. These are the checksum and build attestation that the console's setup prompt requires. Put `proofline.exe` in a directory on `PATH`, then return to the setup prompt or run `proofline init`. The CLI stores the sign-in in Windows Credential Manager. To update, close running Proofline processes and repeat the verification with the new release tag before replacing the executable. The self-update command does not install Windows binaries: `proofline update` refuses on Windows and names the archive, and the update notice names the new version's archive download instead of `proofline update`.
 
 On Linux, coding agents that omit `DBUS_SESSION_BUS_ADDRESS` and `XDG_RUNTIME_DIR`

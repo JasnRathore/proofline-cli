@@ -1,0 +1,29 @@
+name: Windows upstream install check
+on:
+  push:
+    branches: [windows-powershell-installer]
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Published prooflinedev/cli version (x.y.z)
+        required: true
+        type: string
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: windows-2025
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        shell: [powershell, pwsh]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - shell: ${{ matrix.shell }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          LIVE_VERSION: ${{ inputs.version || '0.42.13' }}
+        run: ./scripts/test-install.ps1 -LiveVersion $env:LIVE_VERSION

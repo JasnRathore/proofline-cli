@@ -2,7 +2,7 @@ name: Checks
 on:
   pull_request:
   push:
-    branches: [main]
+    branches: [main, windows-powershell-installer]
   workflow_dispatch:
   workflow_call:
 permissions:
@@ -45,3 +45,7 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw "Setup handoff failed" }
           & ./artifacts/proofline.exe review --schema | ConvertFrom-Json | Out-Null
           if ($LASTEXITCODE -ne 0) { throw "Review schema failed" }
+      - shell: powershell
+        run: ./scripts/test-install.ps1
+      - shell: pwsh
+        run: ./scripts/test-install.ps1
