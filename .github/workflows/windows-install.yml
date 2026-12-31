@@ -14,16 +14,15 @@ jobs:
   verify:
     runs-on: windows-2025
     timeout-minutes: 10
-    strategy:
-      fail-fast: false
-      matrix:
-        shell: [powershell, pwsh]
+    env:
+      GH_TOKEN: ${{ github.token }}
+      LIVE_VERSION: ${{ inputs.version || '0.42.13' }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - shell: ${{ matrix.shell }}
-        env:
-          GH_TOKEN: ${{ github.token }}
-          LIVE_VERSION: ${{ inputs.version || '0.42.13' }}
+      - shell: powershell
+        run: ./scripts/test-install.ps1 -LiveVersion $env:LIVE_VERSION
+      - shell: pwsh
+        if: ${{ !cancelled() }}
         run: ./scripts/test-install.ps1 -LiveVersion $env:LIVE_VERSION
